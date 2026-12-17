@@ -40,18 +40,13 @@ export default function AuthScreen() {
       <div className="w-full max-w-3xl grid md:grid-cols-12 bg-white border border-zinc-300 rounded-md overflow-hidden">
         <div className="md:col-span-5 bg-slate-950 text-zinc-100 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-800">
           <div>
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-5">
-              <div>
-                <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                  FreshMart-V2 · Kigali
-                </div>
-                <h1 className="text-xl font-semibold tracking-tight text-white mt-0.5">
-                  FreshMart V2
-                </h1>
+            <div className="border-b border-slate-800 pb-4 mb-5">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                FreshMart-V2 · Kigali
               </div>
-              <span className="px-2 py-0.5 text-[11px] font-mono bg-slate-900 border border-slate-700 text-blue-400 rounded">
-                POS / ERP
-              </span>
+              <h1 className="text-xl font-semibold tracking-tight text-white mt-0.5">
+                FreshMart V2
+              </h1>
             </div>
 
             <div className="space-y-2.5 text-xs text-zinc-300">
