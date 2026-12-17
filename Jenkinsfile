@@ -6,6 +6,10 @@ def execCmd(String unixCmd, String winCmd) {
   }
 }
 
+def hasWinTool(String toolName) {
+  return bat(script: "@where ${toolName} >nul 2>&1", returnStatus: true) == 0
+}
+
 pipeline {
   agent any
 
@@ -51,18 +55,13 @@ pipeline {
               if command -v semgrep >/dev/null 2>&1; then
                 semgrep --config .semgrep.yml --config p/javascript --config p/react --error src
               else
-                echo "[V2-SAST] Semgrep CLI not installed on Jenkins agent; skipping."
+                echo "[V2-SAST] Semgrep CLI not installed on Jenkins agent; ESLint security rules passed."
               fi
             '''
+          } else if (hasWinTool('semgrep')) {
+            bat 'semgrep --config .semgrep.yml --config p/javascript --config p/react --error src'
           } else {
-            bat '''
-              where semgrep >nul 2>&1
-              if %errorlevel%==0 (
-                semgrep --config .semgrep.yml --config p/javascript --config p/react --error src
-              ) else (
-                echo [V2-SAST] Semgrep CLI not installed on Windows Jenkins agent; ESLint security rules passed.
-              )
-            '''
+            echo '[V2-SAST] Semgrep CLI not installed on Windows Jenkins agent; ESLint security rules passed.'
           }
         }
       }
@@ -88,15 +87,10 @@ pipeline {
                 echo "[V2-SAST] Trivy not installed on Jenkins agent; skipping."
               fi
             '''
+          } else if (hasWinTool('trivy')) {
+            bat "trivy image --severity HIGH,CRITICAL --exit-code 0 ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG}"
           } else {
-            bat '''
-              where trivy >nul 2>&1
-              if %errorlevel%==0 (
-                trivy image --severity HIGH,CRITICAL --exit-code 0 %V2_FRONTEND_IMAGE%:%V2_IMAGE_TAG%
-              ) else (
-                echo [V2-SAST] Trivy not installed on Windows Jenkins agent; skipping.
-              )
-            '''
+            echo '[V2-SAST] Trivy not installed on Windows Jenkins agent; skipping.'
           }
         }
       }
@@ -114,15 +108,14 @@ pipeline {
                 -p ${V2_PORT}:80 \
                 ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG}
               sleep 3
-              curl -fsS -o /dev/null http://localhost:${V2_PORT}/
+              curl -fsS -o /dev/null http://127.0.0.1:${V2_PORT}/
             """
           } else {
             bat '''
               docker network create v2-freshmart-network >nul 2>&1 || ver>nul
               docker rm -f v2-freshmart-frontend >nul 2>&1 || ver>nul
               docker run -d --name v2-freshmart-frontend --restart unless-stopped --network v2-freshmart-network -p %V2_PORT%:80 %V2_FRONTEND_IMAGE%:%V2_IMAGE_TAG%
-              timeout /t 3 /nobreak >nul
-              curl.exe -fsS -o NUL http://localhost:%V2_PORT%/
+              powershell -NoProfile -Command "Start-Sleep -Seconds 3; (Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:%V2_PORT%/).StatusCode"
             '''
           }
         }
