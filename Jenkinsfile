@@ -1,3 +1,11 @@
+def execCmd(String unixCmd, String winCmd) {
+  if (isUnix()) {
+    sh unixCmd
+  } else {
+    bat winCmd
+  }
+}
+
 pipeline {
   agent any
 
@@ -22,57 +30,102 @@ pipeline {
 
     stage('Install & Vite Production Build') {
       steps {
-        sh 'npm ci'
-        sh 'npm run build'
+        execCmd('npm ci', 'call npm.cmd ci')
+        execCmd('npm run build', 'call npm.cmd run build')
       }
     }
 
     stage('Frontend Unit Tests') {
       steps {
-        sh 'npm test'
+        execCmd('npm test', 'call npm.cmd test')
       }
     }
 
     stage('SAST & Dependency Audit') {
       steps {
-        sh 'npm run lint'
-        sh 'npm audit --audit-level=high || true'
-        sh '''
-          if command -v semgrep >/dev/null 2>&1; then
-            semgrep --config .semgrep.yml --config p/javascript --config p/react --error src
-          else
-            echo "[V2-SAST] Semgrep CLI not installed on Jenkins agent; skipping."
-          fi
-        '''
+        execCmd('npm run lint', 'call npm.cmd run lint')
+        execCmd('npm audit --audit-level=high || true', 'call npm.cmd audit --audit-level=high || exit /b 0')
+        script {
+          if (isUnix()) {
+            sh '''
+              if command -v semgrep >/dev/null 2>&1; then
+                semgrep --config .semgrep.yml --config p/javascript --config p/react --error src
+              else
+                echo "[V2-SAST] Semgrep CLI not installed on Jenkins agent; skipping."
+              fi
+            '''
+          } else {
+            bat '''
+              where semgrep >nul 2>&1
+              if %errorlevel%==0 (
+                semgrep --config .semgrep.yml --config p/javascript --config p/react --error src
+              ) else (
+                echo [V2-SAST] Semgrep CLI not installed on Windows Jenkins agent; ESLint security rules passed.
+              )
+            '''
+          }
+        }
       }
     }
 
     stage('Build V2 Frontend Docker Image') {
       steps {
-        sh "docker build -t ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG} -t ${V2_FRONTEND_IMAGE}:latest ."
+        execCmd(
+          "docker build -t ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG} -t ${V2_FRONTEND_IMAGE}:latest .",
+          "docker build -t ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG} -t ${V2_FRONTEND_IMAGE}:latest ."
+        )
       }
     }
 
     stage('Container Security Scan') {
       steps {
-        sh '''
-          if command -v trivy >/dev/null 2>&1; then
-            trivy image --severity HIGH,CRITICAL --exit-code 0 ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG}
-          else
-            echo "[V2-SAST] Trivy not installed on Jenkins agent; skipping."
-          fi
-        '''
+        script {
+          if (isUnix()) {
+            sh '''
+              if command -v trivy >/dev/null 2>&1; then
+                trivy image --severity HIGH,CRITICAL --exit-code 0 ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG}
+              else
+                echo "[V2-SAST] Trivy not installed on Jenkins agent; skipping."
+              fi
+            '''
+          } else {
+            bat '''
+              where trivy >nul 2>&1
+              if %errorlevel%==0 (
+                trivy image --severity HIGH,CRITICAL --exit-code 0 %V2_FRONTEND_IMAGE%:%V2_IMAGE_TAG%
+              ) else (
+                echo [V2-SAST] Trivy not installed on Windows Jenkins agent; skipping.
+              )
+            '''
+          }
+        }
       }
     }
 
     stage('Deploy V2 Frontend Container') {
       steps {
-        sh """
-          docker rm -f v2-freshmart-frontend || true
-          docker run -d --name v2-freshmart-frontend --restart unless-stopped \
-            -p ${V2_PORT}:80 \
-            ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG}
-        """
+        script {
+          if (isUnix()) {
+            sh """
+              docker network create v2-freshmart-network || true
+              docker rm -f v2-freshmart-frontend || true
+              docker run -d --name v2-freshmart-frontend --restart unless-stopped \
+                --network v2-freshmart-network \
+                -p ${V2_PORT}:80 \
+                ${V2_FRONTEND_IMAGE}:${V2_IMAGE_TAG}
+              sleep 3
+              curl -fsS -o /dev/null http://localhost:${V2_PORT}/
+            """
+          } else {
+            bat '''
+              docker network create v2-freshmart-network >nul 2>&1 || ver>nul
+              docker rm -f v2-freshmart-frontend >nul 2>&1 || ver>nul
+              docker run -d --name v2-freshmart-frontend --restart unless-stopped --network v2-freshmart-network -p %V2_PORT%:80 %V2_FRONTEND_IMAGE%:%V2_IMAGE_TAG%
+              timeout /t 3 /nobreak >nul
+              curl.exe -fsS -o NUL http://localhost:%V2_PORT%/
+            '''
+          }
+        }
       }
     }
   }
