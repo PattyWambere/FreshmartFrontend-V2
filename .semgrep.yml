@@ -1,0 +1,14 @@
+rules:
+  - id: v2-frontend-no-eval
+    patterns:
+      - pattern: eval(...)
+    message: "V2 SAST: Avoid eval() in FreshMart Frontend V2."
+    languages: [javascript]
+    severity: ERROR
+
+  - id: v2-frontend-no-dangerously-set-innerhtml
+    patterns:
+      - pattern: dangerouslySetInnerHTML={...}
+    message: "V2 SAST: Avoid dangerouslySetInnerHTML in React components."
+    languages: [javascript]
+    severity: WARNING
